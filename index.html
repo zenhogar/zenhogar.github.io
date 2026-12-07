@@ -3225,6 +3225,46 @@ function refreshZenBrandChoices(){
  list.innerHTML=values.map(value=>`<option value="${esc(value)}"></option>`).join('');
 }
 
+/* Autocompletado visible de marcas: funciona también en navegadores móviles que no muestran datalist. */
+let zenBrandSuggestBox=null,zenBrandSuggestInput=null,zenBrandSuggestItems=[],zenBrandSuggestIndex=-1;
+function hideZenBrandSuggestions(){if(zenBrandSuggestBox)zenBrandSuggestBox.hidden=true;zenBrandSuggestInput=null;zenBrandSuggestIndex=-1;}
+function showZenBrandSuggestions(input){
+ const query=stockQueryNorm(input.value||'');
+ if(!query){hideZenBrandSuggestions();return;}
+ const values=[...new Set([...(state.brands||[]).map(b=>b.name),...(state.products||[]).map(p=>p.brand).filter(Boolean),...ZEN_SUGGESTED_BRANDS])]
+  .filter(Boolean).sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'}));
+ zenBrandSuggestItems=values.filter(v=>stockQueryNorm(v).startsWith(query)).slice(0,10);
+ if(!zenBrandSuggestItems.length){hideZenBrandSuggestions();return;}
+ if(!zenBrandSuggestBox){
+  zenBrandSuggestBox=document.createElement('div');zenBrandSuggestBox.id='zenBrandSuggestBox';
+  Object.assign(zenBrandSuggestBox.style,{position:'fixed',zIndex:'100000',maxHeight:'240px',overflowY:'auto',background:'var(--surface, #fff)',color:'var(--text, #222)',border:'1px solid var(--border, #ccc)',borderRadius:'10px',boxShadow:'0 8px 24px rgba(0,0,0,.18)',padding:'5px',boxSizing:'border-box'});
+  document.body.appendChild(zenBrandSuggestBox);
+  zenBrandSuggestBox.addEventListener('pointerdown',e=>{const item=e.target.closest('[data-brand-suggestion]');if(!item||!zenBrandSuggestInput)return;e.preventDefault();zenBrandSuggestInput.value=item.dataset.brandSuggestion;zenBrandSuggestInput.dispatchEvent(new Event('change',{bubbles:true}));hideZenBrandSuggestions();});
+ }
+ const rect=input.getBoundingClientRect();Object.assign(zenBrandSuggestBox.style,{left:Math.max(8,rect.left)+'px',top:Math.min(window.innerHeight-250,rect.bottom+4)+'px',width:Math.min(rect.width,window.innerWidth-16)+'px'});
+ zenBrandSuggestBox.innerHTML=zenBrandSuggestItems.map((v,i)=>'<div data-brand-suggestion="'+esc(v)+'" style="padding:11px 12px;border-radius:7px;cursor:pointer;'+(i===zenBrandSuggestIndex?'background:var(--hover, rgba(120,120,120,.15));':'')+'">'+esc(v)+'</div>').join('');
+ zenBrandSuggestBox.hidden=false;zenBrandSuggestInput=input;
+}
+function bindZenBrandAutocomplete(){
+ ['pBrand','qnpBrand'].forEach(id=>{
+  const input=$('#'+id);if(!input||input.dataset.brandAutocomplete==='1')return;
+  input.dataset.brandAutocomplete='1';
+  input.addEventListener('input',()=>{zenBrandSuggestIndex=-1;showZenBrandSuggestions(input);});
+  input.addEventListener('focus',()=>{if(input.value.trim())showZenBrandSuggestions(input);});
+  input.addEventListener('keydown',e=>{
+   if(!zenBrandSuggestBox||zenBrandSuggestBox.hidden||zenBrandSuggestInput!==input)return;
+   if(e.key==='Escape'){hideZenBrandSuggestions();return;}
+   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();zenBrandSuggestIndex=Math.max(0,Math.min(zenBrandSuggestItems.length-1,zenBrandSuggestIndex+(e.key==='ArrowDown'?1:-1)));showZenBrandSuggestions(input);}
+   if(e.key==='Enter'&&zenBrandSuggestIndex>=0){e.preventDefault();input.value=zenBrandSuggestItems[zenBrandSuggestIndex];hideZenBrandSuggestions();}
+  });
+  input.addEventListener('blur',()=>setTimeout(()=>{if(zenBrandSuggestInput===input)hideZenBrandSuggestions();},150));
+ });
+}
+bindZenBrandAutocomplete();
+document.addEventListener('scroll',hideZenBrandSuggestions,true);
+window.addEventListener('resize',hideZenBrandSuggestions);
+
+
 let editingBrandId=null;
 function brandProductCount(name){return (state.products||[]).filter(p=>String(p.brand||'').trim().toLocaleLowerCase('es')===String(name||'').trim().toLocaleLowerCase('es')).length;}
 function brandProductStock(name){return (state.products||[]).filter(p=>String(p.brand||'').trim().toLocaleLowerCase('es')===String(name||'').trim().toLocaleLowerCase('es')&&Number(p.stock||0)>0).length;}
